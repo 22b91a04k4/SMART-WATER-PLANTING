@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Plant Watering</title>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    h1 { color: #38bdf8; margin-bottom: 30px; font-size: 28px; }
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 30px 40px;
+      text-align: center;
+      box-shadow: 0 0 30px rgba(56,189,248,0.1);
+      width: 100%;
+      max-width: 420px;
+      margin-bottom: 20px;
+    }
+    .label { font-size: 14px; color: #94a3b8; margin-bottom: 8px; }
+    .moisture-value { font-size: 52px; font-weight: bold; color: #38bdf8; margin-bottom: 12px; }
+    .progress-bar { background: #334155; border-radius: 10px; height: 16px; overflow: hidden; margin-bottom: 8px; }
+    .progress-fill { height: 100%; border-radius: 10px; background: #22c55e; transition: width 0.5s ease; width: 0%; }
+    .moisture-status { font-size: 14px; margin-top: 6px; }
+    .pump-indicator {
+      width: 60px; height: 60px; border-radius: 50%;
+      background: #334155; margin: 0 auto 16px; transition: all 0.3s;
+    }
+    .pump-indicator.running { background: #22c55e; box-shadow: 0 0 20px #22c55e; }
+    .buttons { display: flex; gap: 12px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+    button {
+      padding: 14px 24px; border: none; border-radius: 10px;
+      font-size: 16px; font-weight: bold; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-auto { background: #334155; color: #38bdf8; border: 2px solid #38bdf8; }
+    .btn-auto.active { background: #38bdf8; color: #0f172a; box-shadow: 0 0 15px #38bdf8; }
+    .btn-on  { background: #22c55e; color: white; }
+    .btn-on:hover  { background: #16a34a; }
+    .btn-off { background: #ef4444; color: white; }
+    .btn-off:hover { background: #dc2626; }
+    .mode-badge {
+      display: inline-block; margin-top: 12px;
+      padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: bold;
+    }
+    .mode-badge.auto { background: #38bdf8; color: #0f172a; }
+    .mode-badge.manual { background: #f59e0b; color: white; }
+    .status { margin-top: 12px; color: #94a3b8; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+  <h1>🌿 Smart Plant Watering</h1>
+
+  <div class="card">
+    <div class="label">🌱 Soil Moisture</div>
+    <div class="moisture-value" id="moistureValue">--%</div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="moisture-status" id="moistureStatus">Waiting for data...</div>
+  </div>
+
+  <div class="card">
+    <div class="label">💧 Water Pump</div>
+    <div class="pump-indicator" id="pumpIndicator"></div>
+    <div class="buttons">
+      <button class="btn-auto active" id="btnAuto" onclick="sendCommand('AUTO')">🌱 AUTO</button>
+      <button class="btn-on" onclick="sendCommand('PUMP_ON')">💧 ON</button>
+      <button class="btn-off" onclick="sendCommand('PUMP_OFF')">⛔ OFF</button>
+    </div>
+    <div class="mode-badge auto" id="modeBadge">🌱 Auto Mode Active</div>
+    <div class="status" id="status">Status: Connecting...</div>
+  </div>
+
+  <script>
+    const SERVER = 'https://unsubdivided-interpressure-tijuana.ngrok-free.dev';
+    const socket = io(SERVER);
+
+    socket.on('connect', () => {
+      document.getElementById('status').textContent = 'Status: Connected ✅';
+    });
+    socket.on('disconnect', () => {
+      document.getElementById('status').textContent = 'Status: Disconnected ❌';
+    });
+
+    socket.on('soilData', (data) => {
+      const m = data.moisture;
+      document.getElementById('moistureValue').textContent = m + '%';
+      document.getElementById('progressFill').style.width = m + '%';
+      const fill = document.getElementById('progressFill');
+      const statusEl = document.getElementById('moistureStatus');
+      if (m < 30) {
+        fill.style.background = '#ef4444';
+        statusEl.style.color = '#ef4444';
+        statusEl.textContent = '🔴 Dry — Watering needed!';
+      } else if (m < 60) {
+        fill.style.background = '#facc15';
+        statusEl.style.color = '#facc15';
+        statusEl.textContent = '🟡 Moderate — OK';
+      } else {
+        fill.style.background = '#22c55e';
+        statusEl.style.color = '#22c55e';
+        statusEl.textContent = '🟢 Good — Plant is happy!';
+      }
+    });
+
+    socket.on('pumpStatus', (data) => {
+      const indicator = document.getElementById('pumpIndicator');
+      if (data.status === 'ON') {
+        indicator.classList.add('running');
+      } else {
+        indicator.classList.remove('running');
+      }
+    });
+
+    socket.on('modeStatus', (data) => {
+      const badge = document.getElementById('modeBadge');
+      const btnAuto = document.getElementById('btnAuto');
+      if (data.mode === 'AUTO') {
+        badge.className = 'mode-badge auto';
+        badge.textContent = '🌱 Auto Mode Active';
+        btnAuto.classList.add('active');
+      } else {
+        badge.className = 'mode-badge manual';
+        badge.textContent = '🔧 Manual Mode Active';
+        btnAuto.classList.remove('active');
+      }
+    });
+
+    async function sendCommand(state) {
+      try {
+        await fetch(`${SERVER}/api/pump`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state })
+        });
+      } catch (err) {
+        document.getElementById('status').textContent = 'Error! Server check cheyyi ❌';
+      }
+    }
+  </script>
+
+</body>
+</html>
